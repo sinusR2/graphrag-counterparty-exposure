@@ -5,15 +5,23 @@
 # the trailing colon on the Authorization line is required.
 
 @chKey = {{$dotenv COMPANIES_HOUSE_API_KEY}}
+# example company number for testing: CENTRICA PLC
+@companyNumber =  04710850
+# Search term for the name search. With quotes ("centrica beta") it is matched as a
+# phrase; without quotes any word can match and results are ranked by relevance.
+@searchTerm = "centrica beta"
 
 ### Smoke test — should return 200 and JSON
 GET https://api.company-information.service.gov.uk/company/00000006
 Authorization: Basic {{chKey}}:
 
-# example company number for testing: CENTRICA PLC
-@companyNumber = 03033654
 
-### Company profile
+### name search — returns a list of companies matching the query
+GET https://api.company-information.service.gov.uk/search/companies?q={{searchTerm}}
+Authorization: Basic {{chKey}}:
+
+
+### Company profile by company number — returns a single company record
 GET https://api.company-information.service.gov.uk/company/{{companyNumber}}
 Authorization: Basic {{chKey}}:
 
