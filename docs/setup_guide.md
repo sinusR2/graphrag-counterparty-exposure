@@ -5,9 +5,9 @@ each step. The README has the short version; this is the one to read if somethin
 work or if you want to know why a step exists.
 
 Commands are given for Windows PowerShell, with the macOS/Linux equivalent noted where it
-differs. Where the Linux route differs a lot (Python version, PyTorch, VS Code, GitHub
-login), it has its own block, marked **Linux**. Run the commands in a terminal; once you
-have cloned the repository, stay in its root folder.
+differs. Where the Linux route differs a lot (Python version, PyTorch, VS Code), it has its
+own block, marked **Linux**. Run the commands in a terminal; once you have cloned the
+repository, stay in its root folder.
 
 ---
 
@@ -89,68 +89,16 @@ The scanned-document step needs the OCR program Tesseract. On Linux:
 
 ## 2. Clone and install
 
-### GitHub access over SSH (Linux; needed on any new machine that will push)
+### GitHub access
 
-Cloning a public repository over HTTPS works without any login, but pushing needs one. An
-SSH key is the usual way and avoids typing a password at each push.
-
-1. Tell git who you are. The e-mail is GitHub's private "noreply" address (GitHub →
-   Settings → Emails shows it), so your real address does not end up in commits:
-
-   ```bash
-   git config --global user.name "Your Name"
-   git config --global user.email "<id>+<username>@users.noreply.github.com"
-   ```
-
-2. Create a key pair. Accept the default file path, give the key a passphrase, and use the
-   machine's name as the comment so you can tell your keys apart on GitHub:
-
-   ```bash
-   ssh-keygen -t ed25519 -C "<machine-name>"
-   ```
-
-   It prints a "fingerprint" (a short checksum of the public key) and a "randomart image"
-   (the same checksum drawn as a picture). Both are for visual comparison only; they are
-   not secrets and there is nothing to save. The trailing `<machine-name>` is only a label.
-
-3. Let the SSH agent remember the unlocked key, so the passphrase is asked once per login
-   session and not at every push. Create or edit `~/.ssh/config`:
-
-   ```
-   Host github.com
-       AddKeysToAgent yes
-   ```
-
-   then `chmod 600 ~/.ssh/config` (ssh ignores a config file other users could write to).
-   `echo $SSH_AUTH_SOCK` should print a path; empty output means no agent is running.
-
-4. Show the public key and add it on GitHub (Settings → SSH and GPG keys → New SSH key,
-   type **Authentication Key**):
-
-   ```bash
-   cat ~/.ssh/id_ed25519.pub
-   ```
-
-   Only ever upload the `.pub` file's content. The file without `.pub` is the private key
-   and must never leave the machine.
-
-5. Test it:
-
-   ```bash
-   ssh -T git@github.com
-   ```
-
-   On the first connection ssh asks whether to trust GitHub's host key. Compare the
-   fingerprint it shows with the ED25519 fingerprint GitHub publishes in its documentation
-   ("GitHub's SSH key fingerprints"), then answer `yes`. Success looks like
-   `Hi <username>! You've successfully authenticated, but GitHub does not provide shell
-   access.` On KDE the first connection can fail instead; see Troubleshooting.
-
-Once per machine, also set git to refuse silent merges when pulling (explained in section 8):
-
-```bash
-git config --global pull.ff only
-```
+Cloning over HTTPS, as below, needs no GitHub login. Pushing does (to your own fork, or as
+the repository's owner). On Linux the usual route is an SSH key: follow GitHub's guide
+[Connecting to GitHub with SSH](https://docs.github.com/en/authentication/connecting-to-github-with-ssh),
+then switch the clone to the SSH address with
+`git remote set-url origin git@github.com:<owner>/graphrag-counterparty-exposure.git`. To
+keep your real e-mail address out of commits, set `git config --global user.email` to the
+"noreply" address GitHub shows under Settings → Emails. On KDE the first SSH connection
+can fail with a `ksshaskpass` error; see Troubleshooting.
 
 ### Windows
 
@@ -165,7 +113,7 @@ pip install -e ".[dev]"
 ### Linux
 
 ```bash
-git clone git@github.com:sinusR2/graphrag-counterparty-exposure.git
+git clone https://github.com/sinusR2/graphrag-counterparty-exposure.git
 cd graphrag-counterparty-exposure
 uv venv --python 3.12 --seed .venv
 source .venv/bin/activate
@@ -215,6 +163,15 @@ live editing, and is the right choice for a container image that does not need d
 pip may print a notice that a newer version of pip is available. It is safe to upgrade
 with `python -m pip install --upgrade pip`. Going through `python -m` avoids Windows
 locking pip's own executable while it replaces itself.
+
+### Changing dependencies
+
+Edit `pyproject.toml`, re-run `pip install -e ".[dev]"`, and commit the change. This
+installs additions but does not remove anything deleted from the file; use `pip uninstall`
+for that. At the end of each phase it is worth deleting `.venv` and rebuilding it from
+`pyproject.toml` alone. That is the real test that the file is complete: it catches
+anything that only worked because it was once installed by hand and never declared. On
+Linux, include the CPU PyTorch step from the Linux block above in the rebuild.
 
 ---
 
@@ -359,7 +316,7 @@ every commit.
 
 ---
 
-## 6. Project layout
+## 6. Project layout and conventions
 
 ```
 src/graphrag_exposure/
@@ -382,6 +339,14 @@ A `src/` layout is used deliberately: it prevents accidentally importing the pac
 the working directory instead of the installed one, which means tests run against the
 package as an installed user would encounter it.
 
+**Conventions visible in the history.** Each phase of the build is developed on its own
+branch (`phase1-data-reconnaissance`, `phase2-entity-selection`, …), merged into `main`
+with an explicit merge commit (`--no-ff`) so the phase shows as one unit, and tagged
+`phaseN-complete`. Tooling, setup and housekeeping changes go straight to `main`. Commit
+messages follow Conventional Commits (`feat`, `fix`, `docs`, `refactor`, `test`, `chore`).
+Notebooks sit in a flat `notebooks/` folder, prefixed with their phase
+(`phase2_candidate_screening.ipynb`); `nbstripout` removes their outputs at commit time.
+
 ### Logging
 
 `configure_logging()` is called once at program start — the top of `api/main.py`, and in
@@ -389,6 +354,7 @@ any standalone script. Every other module gets a module-scoped logger:
 
 ```python
 import logging
+
 logger = logging.getLogger(__name__)
 ```
 
@@ -421,80 +387,7 @@ service, and none is needed.
 
 ---
 
-## 8. Working on the project
-
-**Changing dependencies.** Edit `pyproject.toml`, re-run `pip install -e ".[dev]"`, commit
-the change. Note that this installs additions but does not remove anything you deleted from
-the file — use `pip uninstall` explicitly for that. At the end of each phase it is worth
-deleting `.venv` and rebuilding it from `pyproject.toml` alone; this is the real test that
-the file is complete, and it catches anything that only worked because it was once
-installed manually and never declared. On Linux, rebuild with the CPU PyTorch step from
-section 2 included.
-
-**Branching.** One branch per phase, named after the phase (`phase1-data-reconnaissance`,
-`phase2-entity-selection`). Tooling and housekeeping changes go straight to `main`;
-anything that does a phase's actual work goes on its branch. Push the branch as soon as it
-exists:
-
-```powershell
-git switch -c phase1-data-reconnaissance
-git push -u origin phase1-data-reconnaissance
-```
-
-**The routine that keeps the work from living on one machine only.** Pushing once is not
-enough; a branch that was pushed at its creation and never again exists on GitHub only as
-an old snapshot. Make these two moments habits:
-
-- **Start of every working session:** `git pull`. It brings in whatever was pushed from the
-  other machine. (If the repository was cloned before the branch existed on GitHub, run
-  `git fetch --prune origin` first, so the local list of remote branches is current.)
-- **End of every working session:** `git status` (nothing important uncommitted), commit,
-  then `git push`.
-
-To check the result, `git branch -vv` lists each local branch with the remote branch it
-follows. `[ahead 2]` after a branch means two commits exist only on this machine; nothing
-after the name means it is level with GitHub. A push that reports `Total 0` uploaded
-nothing new: the commits were already on GitHub.
-
-Once per machine, run `git config --global pull.ff only`. It is a stored setting (kept in
-`~/.gitconfig`), not a command to repeat. It makes `git pull` refuse to create an automatic
-merge commit when your branch and GitHub's have both moved on, and report the situation
-instead. That is the right default for one person on two machines: if the refusal happens,
-you have forgotten a push on one of them, and you want to look at it, not have git
-silently paper over it.
-
-Before the first push of a new branch, check that no secret is tracked:
-`git ls-files | grep -E 'env|key'` (PowerShell: `git ls-files | Select-String 'env|key'`)
-must show only `.env.example`.
-
-A phase is ready to merge when the exit criterion defined for it is met, not when it feels
-polished. Merge with an explicit merge commit so the phase shows up as one unit in the
-history, then tag the milestone and delete the branch. Push `main` and the tags **before**
-deleting the branch on GitHub, so the work is on GitHub in its final place first:
-
-```powershell
-git switch main
-git merge --no-ff -m "Merge phase 1: data reconnaissance" phase1-data-reconnaissance
-git tag -a phase1-complete -m "Phase 1: data reconnaissance complete"
-git push origin main --tags
-git branch -d phase1-data-reconnaissance
-git push origin --delete phase1-data-reconnaissance
-```
-
-Pass the merge message with `-m`. Without it, git opens an editor for the message — Vim by
-default on Windows — and the generated default is almost always what you want anyway.
-
-**Notebooks** live in a flat `notebooks/` folder, prefixed with the phase they belong to
-(`phase2_candidate_screening.ipynb`). Outputs are stripped automatically on commit by
-`nbstripout`.
-
-**Commit messages** follow Conventional Commits — `<type>: <description>`, where `feat` is
-a new feature, `fix` a bug fix, `docs` a documentation-only change, and `chore` routine
-tooling or setup work with no application logic.
-
----
-
-## 9. Troubleshooting
+## 8. Troubleshooting
 
 **`warning: in the working copy of 'X', CRLF will be replaced by LF`** — expected on
 Windows, and the `.gitattributes` line-ending normalisation working correctly. It can
@@ -549,8 +442,8 @@ packages (`pip list | grep nvidia`), then run the CPU install.
 **`git push` fails with an authentication or "Permission denied (publickey)" error on
 Linux** — no SSH key is registered with GitHub for this machine, or the remote uses an
 HTTPS URL. Check the remote with `git remote -v`: it should start with `git@github.com:`.
-Set up the key as in section 2; to change the remote, `git remote set-url origin
-git@github.com:sinusR2/graphrag-counterparty-exposure.git`.
+Set up a key as described under "GitHub access" in section 2; to change the remote,
+`git remote set-url origin git@github.com:<owner>/graphrag-counterparty-exposure.git`.
 
 **`ksshaskpass: Unable to parse phrase ... Are you sure you want to continue connecting`
 on the first SSH connection (KDE)** — ssh asks you to confirm GitHub's host key, and KDE's
